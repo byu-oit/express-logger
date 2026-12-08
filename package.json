@@ -14,7 +14,6 @@
     "lint:fix": "biome check --write .",
     "test": "npm run build:test && node --test .test-dist/test/*.spec.js",
     "prepublishOnly": "npm run build",
-    "test:runtime": "node scripts/test-runtime.cjs",
     "build:test": "tsc -p tsconfig.test.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit"
   },

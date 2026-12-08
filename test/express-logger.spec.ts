@@ -46,7 +46,10 @@ function setupExpressApp(): void {
       logger
     })
   )
-  app.get('/foo', (_req: Request, res: Response) => res.send('foo'))
+  app.get('/foo', (req: Request, res: Response) => {
+    assert.equal(typeof req.log.info, 'function')
+    res.send('foo')
+  })
   app.post('/bar', (_req: Request, res: Response) => {
     setTimeout(() => {
       res.send('bar')

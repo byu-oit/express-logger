@@ -97,13 +97,12 @@ npm ci
 npm run build
 npm run coverage
 npm run lint
-npm run test:runtime
 ```
 
-CI builds on Node 24, then checks the compiled middleware on Node 20, 22, 24, and 26. These runtime checks use Node's standard library and do not load the test runner or Biome.
+CI builds on Node 24, then runs the full test suite on Node 20, 22, 24, and 26. Coverage is collected on Node 24.
 
-Tests compile with TypeScript, then use Node 24's built-in test runner and LCOV coverage
-reporter. Biome handles linting and formatting; TypeScript checks source and test types.
+Tests compile with TypeScript, then use Node's built-in test runner. Node 24's native
+LCOV reporter produces coverage. Biome handles linting and formatting; TypeScript checks source and test types.
 
 ## Releases
 
