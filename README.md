@@ -104,3 +104,14 @@ npm run test:globs
 CI builds on Node 24, then checks the compiled middleware on Node 16, 18, 20, 22, 24, and 26. These runtime checks use Node's standard library and do not load Jest or ESLint.
 
 The glob overrides keep Jest and its coverage tools on patched versions. Review them when those tools adopt patched glob and minimatch releases.
+
+## Releases
+
+Dependabot opens grouped weekly dependency updates without changing this package's version.
+Release Please uses Conventional Commits on `main` to maintain a release PR with the next
+version and changelog. Merge that PR to create a GitHub release and publish the released
+commit to npm and GitHub Packages after the deployment checks pass.
+
+The deployment workflow uses the built-in `GITHUB_TOKEN` for Release Please and GitHub
+Packages, and needs `NPM_TOKEN` for npm publishing. It explicitly dispatches CI on release
+PR branches because PRs created with `GITHUB_TOKEN` do not trigger PR workflows.
