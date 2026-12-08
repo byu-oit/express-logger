@@ -95,15 +95,15 @@ Use Node 24 for development and CI. The published middleware supports Node 16+.
 ```sh
 npm ci
 npm run build
-npm run coverage -- --runInBand
+npm run coverage
 npm run lint
 npm run test:runtime
-npm run test:globs
 ```
 
-CI builds on Node 24, then checks the compiled middleware on Node 16, 18, 20, 22, 24, and 26. These runtime checks use Node's standard library and do not load Jest or ESLint.
+CI builds on Node 24, then checks the compiled middleware on Node 16, 18, 20, 22, 24, and 26. These runtime checks use Node's standard library and do not load the test runner or Biome.
 
-The glob overrides keep Jest and its coverage tools on patched versions. Review them when those tools adopt patched glob and minimatch releases.
+Tests compile with TypeScript, then use Node 24's built-in test runner and LCOV coverage
+reporter. Biome handles linting and formatting; TypeScript checks source and test types.
 
 ## Releases
 
