@@ -50,6 +50,9 @@ function setupExpressApp(): void {
     assert.equal(typeof req.log.info, 'function')
     res.send('foo')
   })
+  app.get('/error', (_req: Request, res: Response) => {
+    res.sendStatus(500)
+  })
   app.post('/bar', (_req: Request, res: Response) => {
     setTimeout(() => {
       res.send('bar')
@@ -110,6 +113,24 @@ describe('express-logger middleware', {
       assert.equal(jsonLogEntry.req.method, 'GET')
       assert.equal(jsonLogEntry.req.url, '/foo')
       assert.equal(jsonLogEntry.res.statusCode, 200)
+    })
+
+    test('404 responses log at warn', async () => {
+      await mockRequest(app).get('/missing').expect(404)
+      await logWritten
+
+      const jsonLogEntry = JSON.parse(logged)
+      assert.equal(jsonLogEntry.res.statusCode, 404)
+      assert.equal(jsonLogEntry.level, 'warn')
+    })
+
+    test('500 responses log at error', async () => {
+      await mockRequest(app).get('/error').expect(500)
+      await logWritten
+
+      const jsonLogEntry = JSON.parse(logged)
+      assert.equal(jsonLogEntry.res.statusCode, 500)
+      assert.equal(jsonLogEntry.level, 'error')
     })
 
     test('requests without an amazon trace header get distinct UUID v4 IDs', async () => {

@@ -16,7 +16,7 @@ export function LoggerMiddleware(options?: Options): HttpLogger {
     genReqId: (req) => {
       return req.headers['x-amzn-trace-id'] ?? randomUUID() // use the amazon trace id as the request id
     },
-    customLogLevel: (res) => {
+    customLogLevel: (_req, res) => {
       if (res.statusCode == null) return 'info'
       if (res.statusCode >= 400 && res.statusCode < 500) return 'warn'
       else if (res.statusCode >= 500) return 'error'
