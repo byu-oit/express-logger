@@ -90,7 +90,7 @@ app.use(LoggerMiddleware({
 
 ## Development
 
-Use Node 24 for development and CI. The published middleware supports Node 16+.
+Use Node 24 for development and CI. The published middleware supports Node 20+.
 
 ```sh
 npm ci
@@ -100,7 +100,7 @@ npm run lint
 npm run test:runtime
 ```
 
-CI builds on Node 24, then checks the compiled middleware on Node 16, 18, 20, 22, 24, and 26. These runtime checks use Node's standard library and do not load the test runner or Biome.
+CI builds on Node 24, then checks the compiled middleware on Node 20, 22, 24, and 26. These runtime checks use Node's standard library and do not load the test runner or Biome.
 
 Tests compile with TypeScript, then use Node 24's built-in test runner and LCOV coverage
 reporter. Biome handles linting and formatting; TypeScript checks source and test types.

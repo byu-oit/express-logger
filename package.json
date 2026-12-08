@@ -29,7 +29,7 @@
   },
   "homepage": "https://github.com/byu-oit/express-logger#readme",
   "dependencies": {
-    "@byu-oit/logger": "*"
+    "@byu-oit/logger": "^2.0.0"
   },
   "devDependencies": {
     "@tsconfig/node20": "^20.1.2",
@@ -46,10 +46,10 @@
     "@biomejs/biome": "2.6.10"
   },
   "peerDependencies": {
-    "@byu-oit/logger": ">=1"
+    "@byu-oit/logger": "^2.0.0"
   },
   "engines": {
-    "node": ">=16"
+    "node": ">=20"
   },
   "lint-staged": {
     "*.ts": "npm run lint:fix"
