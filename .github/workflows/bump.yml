@@ -3,18 +3,24 @@ on:
   schedule:
     - cron: '0 14 * * 1'
   workflow_dispatch:
+permissions: {}
+
 env:
-  node_version: "20.x"
+  node_version: "24.x"
 
 jobs:
   Bump:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.node_version }}
 
@@ -23,7 +29,7 @@ jobs:
 
       - name: Check outdated dependencies
         id: outdated
-        run: npm outdated || echo ::set-output name=outdated::1
+        run: npm outdated || echo "outdated=1" >> "$GITHUB_OUTPUT"
 
       - name: Bump dependencies
         if: steps.outdated.outputs.outdated == 1
@@ -35,7 +41,7 @@ jobs:
 
       - name: Create (or update) pull request
         if: steps.outdated.outputs.outdated == 1
-        uses: peter-evans/create-pull-request@v3
+        uses: peter-evans/create-pull-request@18f7dc018cc2cd597073088f7c7591b9d1c02672 # v3
         with:
           token: ${{ secrets.GH_ACTIONS_TOKEN }} # Use non-default token so that this PR will trigger CI
           title: 'chore(deps): bump dependencies'

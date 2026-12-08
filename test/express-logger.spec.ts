@@ -9,6 +9,13 @@ const jan1st = new Date(2021, 0, 1)
 const dateNowStub = jest.fn(() => jan1st.getTime())
 const realDateNow = Date.now.bind(global.Date)
 let logged: string = ''
+let logWritten: Promise<void>
+let notifyLogWritten: () => void
+
+function resetCapturedLog (): void {
+  logged = ''
+  logWritten = new Promise(resolve => { notifyLogWritten = resolve })
+}
 const timeout = 20
 
 // express app
@@ -17,6 +24,7 @@ let app: Express
 function captureStdoutLogs () {
   return (buffer: string): boolean => {
     logged = `${logged}${buffer}`
+    if (logged.endsWith('\n')) notifyLogWritten()
     return true
   }
 }
@@ -36,7 +44,7 @@ function setupExpressApp (): void {
 }
 
 beforeEach(() => {
-  logged = ''
+  resetCapturedLog()
   global.Date.now = dateNowStub
 })
 
@@ -56,12 +64,14 @@ describe('express-logger middleware', () => {
 
     test('GET to /foo should use json format', async () => {
       await mockRequest(app).get('/foo')
+      await logWritten
 
       expect(logged).toMatch(/{.*}/)
     })
 
     test('GET to /foo log should have required fields', async () => {
       await mockRequest(app).get('/foo')
+      await logWritten
 
       // make sure the fields exist
       const jsonLogEntry = JSON.parse(logged)
@@ -87,11 +97,13 @@ describe('express-logger middleware', () => {
     test('requests without an amazon trace header get distinct UUID v4 IDs', async () => {
       const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
       await mockRequest(app).get('/foo')
+      await logWritten
       const firstId = JSON.parse(logged).req.id
       expect(firstId).toMatch(uuidV4)
 
-      logged = ''
+      resetCapturedLog()
       await mockRequest(app).get('/foo')
+      await logWritten
       const secondId = JSON.parse(logged).req.id
       expect(secondId).toMatch(uuidV4)
       expect(secondId).not.toEqual(firstId)
@@ -99,6 +111,7 @@ describe('express-logger middleware', () => {
 
     test('GET to /foo with amazon trace header should have correct req.id', async () => {
       await mockRequest(app).get('/foo').set('x-amzn-trace-id', 'test-amazon-id')
+      await logWritten
 
       const jsonLogEntry = JSON.parse(logged)
       expect(jsonLogEntry.req.id).toEqual('test-amazon-id')
@@ -107,6 +120,7 @@ describe('express-logger middleware', () => {
     test('POST to /bar should have responseTime greater than the test timeout', async () => {
       global.Date.now = realDateNow // so that the responseTime can be calculated instead of using the fake jan1st time for both request start and end times
       await mockRequest(app).post('/bar')
+      await logWritten
 
       const jsonLogEntry = JSON.parse(logged)
       expect(jsonLogEntry.responseTime).toBeGreaterThanOrEqual(timeout)
@@ -115,6 +129,7 @@ describe('express-logger middleware', () => {
     // TODO maybe this test should live in the @byu-oit/logger?
     test('GET to /foo with authorization header should redact it', async () => {
       await mockRequest(app).get('/foo').set('Authorization', 'sensitive token')
+      await logWritten
 
       expect(logged).not.toContain('sensitive token')
     })
@@ -127,6 +142,7 @@ describe('express-logger middleware', () => {
         .set('X-Jwt-Assertion', sensitiveJwt)
         .set('X-Jwt-Assertion-Original', sensitiveJwt)
         .set('Assertion', sensitiveJwt)
+      await logWritten
 
       expect(logged).not.toContain(sensitiveJwt)
     })

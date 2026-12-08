@@ -11,8 +11,14 @@ on:
       - .github/workflows/ci.yml
       - .github/workflows/bump.yml
 
+permissions: {}
+
+concurrency:
+  group: deployment
+  cancel-in-progress: false
+
 env:
-  node_version: "20.x"
+  node_version: "24.x"
 
 jobs:
   env:
@@ -38,61 +44,76 @@ jobs:
       matrix: ${{ env.matrix }}
 
   test:
+    permissions:
+      contents: read
     name: Test Module
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.node_version }}
 
       - name: npm install
-        run: npm install
+        run: npm ci
 
       - name: npm test
         run: |
           npm run coverage
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v2
+        uses: codecov/codecov-action@f32b3a3741e1053eb607407145bc9619351dc93b # v2
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
   audit:
+    permissions:
+      contents: read
     name: Audit Module
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.node_version }}
 
       - name: npm audit
-        run: npm audit --audit-level=critical
+        run: npm audit
 
   lint:
+    permissions:
+      contents: read
     name: Lint Module
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.node_version }}
 
       - name: npm install
-        run: npm install
+        run: npm ci
 
       - name: npm lint
         run: npm run lint
 
   publish:
+    permissions:
+      contents: read
+      packages: write
     needs: [env, test, audit, lint] # Wait for checks to finish before publishing
     name: Publish node package
     runs-on: ubuntu-latest
@@ -100,22 +121,19 @@ jobs:
       matrix: ${{ fromJson(needs.env.outputs.matrix) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Disallow Concurrent Runs
-        uses: byu-oit/github-action-disallow-concurrent-runs@v2
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          token: ${{ github.token }}
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.node_version }}
           registry-url: ${{ matrix.registry.url }}
           scope: '@byu-oit'
 
       - name: npm install
-        run: npm install
+        run: npm ci
         env:
           NODE_AUTH_TOKEN: ${{ secrets[matrix.registry.token] }}
 
@@ -127,17 +145,22 @@ jobs:
 
   # https://github.com/marketplace/actions/release-drafter
   release:
+    permissions:
+      contents: write
+      pull-requests: read
     name: Publish Release
     runs-on: ubuntu-latest
     needs: [publish]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
 
       - id: version
-        run: echo ::set-output name=version::$(node -p 'require("./package.json").version')
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
 
       - name: Publish Release
-        uses: release-drafter/release-drafter@v6
+        uses: release-drafter/release-drafter@6a93d829887aa2e0748befe2e808c66c0ec6e4c7 # v6
         with:
           publish: true
           version: ${{ steps.version.outputs.version }}
