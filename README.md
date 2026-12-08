@@ -107,7 +107,6 @@ reporter. Biome handles linting and formatting; TypeScript checks source and tes
 
 ## Releases
 
-Dependabot opens grouped weekly dependency updates without changing this package's version.
 Release Please uses Conventional Commits on `main` to maintain a release PR with the next
 version and changelog. Merge that PR to create a GitHub release and publish the released
 commit to npm and GitHub Packages after the deployment checks pass.
