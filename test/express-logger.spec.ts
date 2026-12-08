@@ -84,6 +84,19 @@ describe('express-logger middleware', () => {
       expect(jsonLogEntry.res.statusCode).toEqual(200)
     })
 
+    test('requests without an amazon trace header get distinct UUID v4 IDs', async () => {
+      const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      await mockRequest(app).get('/foo')
+      const firstId = JSON.parse(logged).req.id
+      expect(firstId).toMatch(uuidV4)
+
+      logged = ''
+      await mockRequest(app).get('/foo')
+      const secondId = JSON.parse(logged).req.id
+      expect(secondId).toMatch(uuidV4)
+      expect(secondId).not.toEqual(firstId)
+    })
+
     test('GET to /foo with amazon trace header should have correct req.id', async () => {
       await mockRequest(app).get('/foo').set('x-amzn-trace-id', 'test-amazon-id')
 
