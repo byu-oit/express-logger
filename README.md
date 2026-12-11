@@ -87,3 +87,29 @@ app.use(LoggerMiddleware({
   logger: myLogger
 }))
 ```
+
+## Development
+
+Use Node 24 for development and CI. The published middleware supports Node 20+.
+
+```sh
+npm ci
+npm run build
+npm run coverage
+npm run lint
+```
+
+CI builds on Node 24, then runs the full test suite on Node 20, 22, 24, and 26. Coverage is collected on Node 24.
+
+Tests compile with TypeScript, then use Node's built-in test runner. Node 24's native
+LCOV reporter produces coverage. Biome handles linting and formatting; TypeScript checks source and test types.
+
+## Releases
+
+Release Please uses Conventional Commits on `main` to maintain a release PR with the next
+version and changelog. Merge that PR to create a GitHub release and publish the released
+commit to npm and GitHub Packages after the deployment checks pass.
+
+The deployment workflow uses the built-in `GITHUB_TOKEN` for Release Please and GitHub
+Packages, and needs `NPM_TOKEN` for npm publishing. It explicitly dispatches CI on release
+PR branches because PRs created with `GITHUB_TOKEN` do not trigger PR workflows.

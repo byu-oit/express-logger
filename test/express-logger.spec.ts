@@ -1,34 +1,59 @@
-import { LoggerMiddleware } from '../src/express-logger'
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { afterEach, beforeEach, describe, test } from 'node:test'
+import { promisify } from 'node:util'
 import DefaultLogger from '@byu-oit/logger'
-import express, { Express, Request, Response } from 'express'
+import type { Express, Request, Response } from 'express'
+import express from 'express'
 import { agent as mockRequest } from 'supertest'
+import { LoggerMiddleware } from '../src/express-logger'
 
-const originalProcessEnv = process.env
+const originalNodeEnv = process.env.NODE_ENV
 const originalStdOutWriter = process.stdout.write
 const jan1st = new Date(2021, 0, 1)
-const dateNowStub = jest.fn(() => jan1st.getTime())
+const dateNowStub = () => jan1st.getTime()
 const realDateNow = Date.now.bind(global.Date)
 let logged: string = ''
+let logWritten: Promise<void>
+let notifyLogWritten: () => void
+
+function resetCapturedLog(): void {
+  logged = ''
+  logWritten = new Promise((resolve) => {
+    notifyLogWritten = resolve
+  })
+}
 const timeout = 20
 
 // express app
 let app: Express
 
-function captureStdoutLogs () {
+function captureStdoutLogs() {
   return (buffer: string): boolean => {
+    if (!buffer.toString().startsWith('{'))
+      return originalStdOutWriter.call(process.stdout, buffer)
     logged = `${logged}${buffer}`
+    if (logged.endsWith('\n')) notifyLogWritten()
     return true
   }
 }
 
-function setupExpressApp (): void {
+function setupExpressApp(): void {
   app = express()
   const logger = DefaultLogger()
-  app.use(LoggerMiddleware({
-    logger
-  }))
-  app.get('/foo', (req: Request, res: Response) => res.send('foo'))
-  app.post('/bar', (req: Request, res: Response) => {
+  app.use(
+    LoggerMiddleware({
+      logger
+    })
+  )
+  app.get('/foo', (req: Request, res: Response) => {
+    assert.equal(typeof req.log.info, 'function')
+    res.send('foo')
+  })
+  app.get('/error', (_req: Request, res: Response) => {
+    res.sendStatus(500)
+  })
+  app.post('/bar', (_req: Request, res: Response) => {
     setTimeout(() => {
       res.send('bar')
     }, timeout)
@@ -36,17 +61,21 @@ function setupExpressApp (): void {
 }
 
 beforeEach(() => {
-  logged = ''
+  resetCapturedLog()
   global.Date.now = dateNowStub
 })
 
 afterEach(() => {
-  process.env = originalProcessEnv
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV
+  else process.env.NODE_ENV = originalNodeEnv
   process.stdout.write = originalStdOutWriter
   global.Date.now = realDateNow
 })
 
-describe('express-logger middleware', () => {
+describe('express-logger middleware', {
+  concurrency: false,
+  timeout: 5000
+}, () => {
   describe('In production env', () => {
     beforeEach(() => {
       process.env.NODE_ENV = 'production'
@@ -56,67 +85,95 @@ describe('express-logger middleware', () => {
 
     test('GET to /foo should use json format', async () => {
       await mockRequest(app).get('/foo')
+      await logWritten
 
-      expect(logged).toMatch(/{.*}/)
+      assert.match(logged, /{.*}/)
     })
 
     test('GET to /foo log should have required fields', async () => {
       await mockRequest(app).get('/foo')
+      await logWritten
 
       // make sure the fields exist
       const jsonLogEntry = JSON.parse(logged)
-      expect(jsonLogEntry.responseTime).toBeDefined()
-      expect(jsonLogEntry.message).toBeDefined()
-      expect(jsonLogEntry.level).toBeDefined()
-      expect(jsonLogEntry.time).toBeDefined()
-      expect(jsonLogEntry.req).toBeDefined()
-      expect(jsonLogEntry.req.method).toBeDefined()
-      expect(jsonLogEntry.req.url).toBeDefined()
-      expect(jsonLogEntry.req.remoteAddress).toBeDefined()
-      expect(jsonLogEntry.req.id).toBeDefined()
-      expect(jsonLogEntry.res.statusCode).toBeDefined()
+      assert.notEqual(jsonLogEntry.responseTime, undefined)
+      assert.notEqual(jsonLogEntry.message, undefined)
+      assert.notEqual(jsonLogEntry.level, undefined)
+      assert.notEqual(jsonLogEntry.time, undefined)
+      assert.notEqual(jsonLogEntry.req, undefined)
+      assert.notEqual(jsonLogEntry.req.method, undefined)
+      assert.notEqual(jsonLogEntry.req.url, undefined)
+      assert.notEqual(jsonLogEntry.req.remoteAddress, undefined)
+      assert.notEqual(jsonLogEntry.req.id, undefined)
+      assert.notEqual(jsonLogEntry.res.statusCode, undefined)
 
       // make sure the values are what are expected
-      expect(jsonLogEntry.level).toEqual('info')
-      expect(jsonLogEntry.time).toEqual(jan1st.getTime())
-      expect(jsonLogEntry.req.method).toEqual('GET')
-      expect(jsonLogEntry.req.url).toEqual('/foo')
-      expect(jsonLogEntry.res.statusCode).toEqual(200)
+      assert.equal(jsonLogEntry.level, 'info')
+      assert.equal(jsonLogEntry.time, jan1st.getTime())
+      assert.equal(jsonLogEntry.req.method, 'GET')
+      assert.equal(jsonLogEntry.req.url, '/foo')
+      assert.equal(jsonLogEntry.res.statusCode, 200)
+    })
+
+    test('404 responses log at warn', async () => {
+      await mockRequest(app).get('/missing').expect(404)
+      await logWritten
+
+      const jsonLogEntry = JSON.parse(logged)
+      assert.equal(jsonLogEntry.res.statusCode, 404)
+      assert.equal(jsonLogEntry.level, 'warn')
+    })
+
+    test('500 responses log at error', async () => {
+      await mockRequest(app).get('/error').expect(500)
+      await logWritten
+
+      const jsonLogEntry = JSON.parse(logged)
+      assert.equal(jsonLogEntry.res.statusCode, 500)
+      assert.equal(jsonLogEntry.level, 'error')
     })
 
     test('requests without an amazon trace header get distinct UUID v4 IDs', async () => {
-      const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      const uuidV4 =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
       await mockRequest(app).get('/foo')
+      await logWritten
       const firstId = JSON.parse(logged).req.id
-      expect(firstId).toMatch(uuidV4)
+      assert.match(firstId, uuidV4)
 
-      logged = ''
+      resetCapturedLog()
       await mockRequest(app).get('/foo')
+      await logWritten
       const secondId = JSON.parse(logged).req.id
-      expect(secondId).toMatch(uuidV4)
-      expect(secondId).not.toEqual(firstId)
+      assert.match(secondId, uuidV4)
+      assert.notEqual(secondId, firstId)
     })
 
     test('GET to /foo with amazon trace header should have correct req.id', async () => {
-      await mockRequest(app).get('/foo').set('x-amzn-trace-id', 'test-amazon-id')
+      await mockRequest(app)
+        .get('/foo')
+        .set('x-amzn-trace-id', 'test-amazon-id')
+      await logWritten
 
       const jsonLogEntry = JSON.parse(logged)
-      expect(jsonLogEntry.req.id).toEqual('test-amazon-id')
+      assert.equal(jsonLogEntry.req.id, 'test-amazon-id')
     })
 
     test('POST to /bar should have responseTime greater than the test timeout', async () => {
       global.Date.now = realDateNow // so that the responseTime can be calculated instead of using the fake jan1st time for both request start and end times
       await mockRequest(app).post('/bar')
+      await logWritten
 
       const jsonLogEntry = JSON.parse(logged)
-      expect(jsonLogEntry.responseTime).toBeGreaterThanOrEqual(timeout)
+      assert.ok(jsonLogEntry.responseTime >= timeout)
     })
 
     // TODO maybe this test should live in the @byu-oit/logger?
     test('GET to /foo with authorization header should redact it', async () => {
       await mockRequest(app).get('/foo').set('Authorization', 'sensitive token')
+      await logWritten
 
-      expect(logged).not.toContain('sensitive token')
+      assert.ok(!logged.includes('sensitive token'))
     })
 
     // TODO maybe this test should live in the @byu-oit/logger?
@@ -127,22 +184,35 @@ describe('express-logger middleware', () => {
         .set('X-Jwt-Assertion', sensitiveJwt)
         .set('X-Jwt-Assertion-Original', sensitiveJwt)
         .set('Assertion', sensitiveJwt)
+      await logWritten
 
-      expect(logged).not.toContain(sensitiveJwt)
+      assert.ok(!logged.includes(sensitiveJwt))
     })
   })
 
   describe('In local env', () => {
-    beforeEach(() => {
-      process.env.NODE_ENV = 'local'
-      process.stdout.write = captureStdoutLogs()
-      setupExpressApp()
-    })
-
     test('GET to /foo should use pretty printed format', async () => {
-      await mockRequest(app).get('/foo')
-
-      expect(logged).not.toMatch(/^{.*}$/gs)
+      // pino-pretty writes from a worker, so capture the child process's actual output.
+      const script = `
+        const express = require('express')
+        const request = require('supertest')
+        const { LoggerMiddleware } = require(process.argv[1])
+        const app = express()
+        app.use(LoggerMiddleware())
+        app.get('/foo', (_req, res) => res.send('foo'))
+        request(app).get('/foo').then(() => {}, error => {
+          console.error(error)
+          process.exitCode = 1
+        })
+      `
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        ['-e', script, require.resolve('../src/express-logger')],
+        { env: { ...process.env, NODE_ENV: 'local' }, timeout: 5000 }
+      )
+      assert.match(stdout, /INFO/)
+      assert.match(stdout, /request completed/)
+      assert.doesNotMatch(stdout.trim(), /^{.*}$/s)
     })
   })
 })

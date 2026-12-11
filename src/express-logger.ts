@@ -1,7 +1,8 @@
-import PinoHttp, { HttpLogger, Options } from 'pino-http'
-import type { Logger } from 'pino'
 import { randomUUID } from 'node:crypto'
 import DefaultLogger from '@byu-oit/logger'
+import type { Logger } from 'pino'
+import type { HttpLogger, Options } from 'pino-http'
+import PinoHttp from 'pino-http'
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -9,13 +10,13 @@ declare module 'express-serve-static-core' {
   }
 }
 
-export function LoggerMiddleware (options?: Options): HttpLogger {
+export function LoggerMiddleware(options?: Options): HttpLogger {
   return PinoHttp({
     logger: DefaultLogger(),
-    genReqId: req => {
+    genReqId: (req) => {
       return req.headers['x-amzn-trace-id'] ?? randomUUID() // use the amazon trace id as the request id
     },
-    customLogLevel: (res, err) => {
+    customLogLevel: (_req, res) => {
       if (res.statusCode == null) return 'info'
       if (res.statusCode >= 400 && res.statusCode < 500) return 'warn'
       else if (res.statusCode >= 500) return 'error'
