@@ -28,7 +28,8 @@
   },
   "homepage": "https://github.com/byu-oit/express-logger#readme",
   "dependencies": {
-    "@byu-oit/logger": "^2.0.0"
+    "@byu-oit/logger": "^2.0.0",
+    "pino-http": "^10.5.0"
   },
   "devDependencies": {
     "@tsconfig/node20": "^20.1.2",
